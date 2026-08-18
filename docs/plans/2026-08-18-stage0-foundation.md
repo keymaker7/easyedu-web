@@ -2880,11 +2880,835 @@ git push
 
 ---
 
+## Task 18: 주당시수 환산
+
+시간배당(연간시수)과 기본시간표(주당시수)를 잇는 다리다.
+1단계 기본시간표에서 쓰고, 전담 프로그램에 넘길 엑셀에도 쓴다.
+
+원본 스크린샷 두 장으로 검증한다 — 시간배당의 6학년 편성시수를 환산하면
+기본시간표 하단의 주당시간 집계와 일치해야 한다.
+
+**Files:**
+- Create: `src/core/weekly-hours.ts`
+- Test: `tests/core/weekly-hours.test.ts`
+
+- [ ] **Step 1: 실패하는 테스트 작성**
+
+`tests/core/weekly-hours.test.ts`:
+
+```typescript
+import { describe, it, expect } from 'vitest'
+import { toWeeklyHours, STANDARD_WEEKS } from '@/core/weekly-hours'
+
+describe('toWeeklyHours', () => {
+  it('기준 주수는 34주다', () => {
+    expect(STANDARD_WEEKS).toBe(34)
+  })
+
+  it('나누어떨어지면 그대로다', () => {
+    expect(toWeeklyHours(102)).toBe(3)
+    expect(toWeeklyHours(68)).toBe(2)
+    expect(toWeeklyHours(34)).toBe(1)
+  })
+
+  it('반올림한다', () => {
+    // 196/34 = 5.76 -> 6
+    expect(toWeeklyHours(196)).toBe(6)
+    // 132/34 = 3.88 -> 4
+    expect(toWeeklyHours(132)).toBe(4)
+    // 98/34 = 2.88 -> 3
+    expect(toWeeklyHours(98)).toBe(3)
+    // 32/34 = 0.94 -> 1
+    expect(toWeeklyHours(32)).toBe(1)
+  })
+
+  it('0이면 0이다', () => {
+    expect(toWeeklyHours(0)).toBe(0)
+  })
+
+  it('2026학년도 6학년 기본시간표의 주당시간을 재현한다', () => {
+    // 시간배당 편성시수 -> 기본시간표 하단 집계행
+    const planned = [196, 98, 32, 132, 102, 64, 102, 68, 68, 102]
+    expect(planned.map((h) => toWeeklyHours(h))).toEqual([6, 3, 1, 4, 3, 2, 3, 2, 2, 3])
+    // 원본 기본시간표 화면의 주당시간 합계는 29시간이다
+    expect(planned.map((h) => toWeeklyHours(h)).reduce((a, b) => a + b, 0)).toBe(29)
+  })
+
+  it('주수를 바꿀 수 있다', () => {
+    expect(toWeeklyHours(190, 38)).toBe(5)
+  })
+})
+```
+
+- [ ] **Step 2: 테스트 실패 확인**
+
+Run: `npx vitest run tests/core/weekly-hours.test.ts`
+Expected: FAIL — `Failed to resolve import "@/core/weekly-hours"`
+
+- [ ] **Step 3: 최소 구현**
+
+`src/core/weekly-hours.ts`:
+
+```typescript
+/**
+ * 국가 교육과정의 표준 수업 주수.
+ * 실제 수업주수(190일 = 38주)와 다르다. 시수 기준은 34주로 잡고,
+ * 남는 주는 행사·평가 등이 흡수한다.
+ */
+export const STANDARD_WEEKS = 34
+
+/** 연간시수를 주당시수로 환산한다. 기본시간표에 배치할 칸 수가 된다. */
+export function toWeeklyHours(annualHours: number, weeks = STANDARD_WEEKS): number {
+  if (weeks <= 0) return 0
+  return Math.round(annualHours / weeks)
+}
+```
+
+- [ ] **Step 4: 테스트 통과 확인**
+
+Run: `npx vitest run tests/core/weekly-hours.test.ts`
+Expected: PASS — 6 passed
+
+- [ ] **Step 5: 커밋**
+
+```bash
+git add src/core/weekly-hours.ts tests/core/weekly-hours.test.ts
+git commit -m "feat: 연간시수 -> 주당시수 환산"
+```
+
+---
+
+## Task 19: localStorage 저장 구현체
+
+공유용이다. 다른 교사에게 오프라인 단일 HTML을 건넬 때 이 구현체가 쓰인다.
+GitHub 계정도 토큰도 필요 없다.
+
+**Files:**
+- Create: `src/storage/local.ts`
+- Modify: `src/storage/StoreContext.tsx`, `src/pages/Connect.tsx`
+- Test: `tests/storage/local.test.ts`
+
+- [ ] **Step 1: 실패하는 테스트 작성**
+
+`tests/storage/local.test.ts`:
+
+```typescript
+import { describe, it, expect, beforeEach } from 'vitest'
+import { LocalStore } from '@/storage/local'
+
+/** vitest 환경이 node라 localStorage가 없다. 최소 구현으로 대체한다 */
+function stubLocalStorage() {
+  const map = new Map<string, string>()
+  globalThis.localStorage = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+    clear: () => map.clear(),
+    key: (i: number) => [...map.keys()][i] ?? null,
+    get length() { return map.size },
+  } as Storage
+}
+
+describe('LocalStore', () => {
+  beforeEach(stubLocalStorage)
+
+  it('없는 경로는 null이다', async () => {
+    expect(await new LocalStore().load('2026/setting.json')).toBeNull()
+  })
+
+  it('저장한 것을 되읽는다', async () => {
+    const store = new LocalStore()
+    await store.save('2026/setting.json', { grade: 6 }, '설정 저장')
+    expect(await store.load('2026/setting.json')).toEqual({ grade: 6 })
+  })
+
+  it('같은 경로에 다시 저장하면 덮어쓴다', async () => {
+    const store = new LocalStore()
+    await store.save('a.json', { v: 1 }, '첫 저장')
+    await store.save('a.json', { v: 2 }, '두 번째 저장')
+    expect(await store.load('a.json')).toEqual({ v: 2 })
+  })
+
+  it('경로마다 다른 키를 쓴다', async () => {
+    const store = new LocalStore()
+    await store.save('a.json', { v: 1 }, '저장')
+    await store.save('b.json', { v: 2 }, '저장')
+    expect(await store.load('a.json')).toEqual({ v: 1 })
+    expect(await store.load('b.json')).toEqual({ v: 2 })
+  })
+
+  it('망가진 값은 null로 본다', async () => {
+    const store = new LocalStore()
+    localStorage.setItem('curriculum:a.json', '{ 깨진 JSON')
+    expect(await store.load('a.json')).toBeNull()
+  })
+
+  it('저장한 경로를 모두 열거한다', async () => {
+    const store = new LocalStore()
+    await store.save('2026/setting.json', { v: 1 }, '저장')
+    await store.save('2026/hours.json', { v: 2 }, '저장')
+    expect((await store.paths()).sort()).toEqual([
+      '2026/hours.json',
+      '2026/setting.json',
+    ])
+  })
+})
+```
+
+- [ ] **Step 2: 테스트 실패 확인**
+
+Run: `npx vitest run tests/storage/local.test.ts`
+Expected: FAIL — `Failed to resolve import "@/storage/local"`
+
+- [ ] **Step 3: 최소 구현**
+
+`src/storage/local.ts`:
+
+```typescript
+import type { Store } from './types'
+
+const PREFIX = 'curriculum:'
+
+/**
+ * localStorage 구현체. 공유용 오프라인 단일 HTML에서 쓴다.
+ * 기기에 묶이므로 백업은 엑셀 내보내기로 한다.
+ *
+ * message는 받지만 쓰지 않는다 — localStorage에는 이력 개념이 없다.
+ * GitHubStore와 인터페이스를 맞추기 위해 시그니처만 유지한다.
+ */
+export class LocalStore implements Store {
+  async load<T>(path: string): Promise<T | null> {
+    const raw = localStorage.getItem(PREFIX + path)
+    if (raw === null) return null
+    try {
+      return JSON.parse(raw) as T
+    } catch {
+      return null
+    }
+  }
+
+  async save<T>(path: string, data: T, _message: string): Promise<void> {
+    localStorage.setItem(PREFIX + path, JSON.stringify(data))
+  }
+
+  /** 엑셀 전체 백업이 쓴다 */
+  async paths(): Promise<string[]> {
+    const out: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(PREFIX)) out.push(key.slice(PREFIX.length))
+    }
+    return out
+  }
+}
+```
+
+- [ ] **Step 4: 테스트 통과 확인**
+
+Run: `npx vitest run tests/storage/local.test.ts`
+Expected: PASS — 6 passed
+
+- [ ] **Step 5: 컨텍스트가 두 구현체를 고르게 한다**
+
+`src/storage/StoreContext.tsx` 상단 import에 추가:
+
+```typescript
+import { LocalStore } from './local'
+```
+
+`readConfig` 함수 아래에 추가:
+
+```typescript
+const MODE_KEY = 'curriculum.mode'
+export type StoreMode = 'github' | 'local'
+
+function readMode(): StoreMode | null {
+  const v = localStorage.getItem(MODE_KEY)
+  return v === 'github' || v === 'local' ? v : null
+}
+```
+
+`Ctx` 인터페이스를 다음으로 교체:
+
+```typescript
+interface Ctx {
+  store: Store | null
+  mode: StoreMode | null
+  config: GitHubConfig | null
+  connectGitHub: (config: GitHubConfig) => void
+  useLocal: () => void
+  disconnect: () => void
+}
+```
+
+`StoreProvider` 본문을 다음으로 교체:
+
+```tsx
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [config, setConfig] = useState<GitHubConfig | null>(readConfig)
+  const [mode, setMode] = useState<StoreMode | null>(readMode)
+
+  const value = useMemo<Ctx>(() => {
+    let store: Store | null = null
+    if (mode === 'local') store = new LocalStore()
+    else if (mode === 'github' && config) store = new GitHubStore(config)
+
+    return {
+      mode,
+      config,
+      store,
+      connectGitHub: (c) => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(c))
+        localStorage.setItem(MODE_KEY, 'github')
+        setConfig(c)
+        setMode('github')
+      },
+      useLocal: () => {
+        localStorage.setItem(MODE_KEY, 'local')
+        setMode('local')
+      },
+      disconnect: () => {
+        localStorage.removeItem(STORAGE_KEY)
+        localStorage.removeItem(MODE_KEY)
+        setConfig(null)
+        setMode(null)
+      },
+    }
+  }, [config, mode])
+
+  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
+}
+```
+
+- [ ] **Step 6: 연결 화면에 선택지 추가**
+
+`src/pages/Connect.tsx`에서 `const { connect } = useStoreCtx()`를 다음으로 바꾼다:
+
+```typescript
+  const { connectGitHub, useLocal } = useStoreCtx()
+```
+
+`submit` 안의 `connect({ owner, repo, token })`를
+`connectGitHub({ owner, repo, token })`로 바꾼다.
+
+`<details>` 바로 앞에 다음을 추가:
+
+```tsx
+        <div className="mt-6 border-t border-gray-200 pt-4">
+          <p className="text-sm text-gray-600">
+            GitHub 없이 <b>이 기기에만</b> 저장할 수도 있습니다.
+            다른 기기에서는 볼 수 없고, 백업은 엑셀 내보내기로 합니다.
+          </p>
+          <button
+            type="button"
+            onClick={useLocal}
+            className="mt-2 w-full rounded border border-gray-300 py-2 text-sm
+                       text-gray-700 hover:bg-gray-50"
+          >
+            이 기기에만 저장하고 시작
+          </button>
+        </div>
+```
+
+- [ ] **Step 7: 커밋**
+
+```bash
+git add src/storage/local.ts src/storage/StoreContext.tsx src/pages/Connect.tsx tests/storage/local.test.ts
+git commit -m "feat: localStorage 저장 구현체 + 저장 방식 선택"
+```
+
+---
+
+## Task 20: 엑셀 전체 백업 · 복원
+
+두 저장 방식 모두의 이식 포맷이자 백업이다. 전담 시간표 프로그램이 쓰는 방식과 같다.
+전담 프로그램으로 넘길 과목설정 내보내기도 여기에 함께 둔다.
+
+**Files:**
+- Create: `src/lib/backup.ts`, `src/pages/Backup.tsx`
+- Modify: `src/App.tsx`, `src/components/Nav.tsx`
+- Test: `tests/lib/backup.test.ts`
+
+- [ ] **Step 1: 실패하는 테스트 작성**
+
+`tests/lib/backup.test.ts`:
+
+```typescript
+import { describe, it, expect } from 'vitest'
+import { toSheets, fromSheets, type Snapshot } from '@/lib/backup'
+
+const SNAPSHOT: Snapshot = {
+  year: 2026,
+  setting: {
+    schoolName: '한빛초등학교',
+    region: '경기',
+    grade: 6,
+    classNo: 7,
+    teacherName: '홍길동',
+  },
+  calendar: {
+    terms: [
+      { semester: 1, startDate: '2026-03-02', endDate: '2026-07-24' },
+      { semester: 2, startDate: '2026-08-19', endDate: '2026-12-31' },
+    ],
+    days: [
+      { date: '2026-03-02', kind: 'class', label: '' },
+      { date: '2026-05-05', kind: 'holiday', label: '어린이날' },
+    ],
+  },
+  hours: {
+    grade: 6,
+    rows: [
+      { subjectCode: 'kor', standardHours: 204, plannedHours: 196, term1Hours: null },
+      { subjectCode: 'cre', standardHours: 102, plannedHours: 92, term1Hours: 48 },
+    ],
+  },
+  textbook: {
+    grade: 6,
+    rows: [{ subjectCode: 'sci', publisher: '아이스크림' }],
+  },
+}
+
+describe('toSheets / fromSheets', () => {
+  it('전체를 왕복시킨다', () => {
+    expect(fromSheets(toSheets(SNAPSHOT))).toEqual(SNAPSHOT)
+  })
+
+  it('시트 이름이 한글이다', () => {
+    expect(Object.keys(toSheets(SNAPSHOT)).sort()).toEqual(
+      ['교과서', '설정', '시간배당', '학기', '학사일정'].sort(),
+    )
+  })
+
+  it('첫 행은 헤더다', () => {
+    expect(toSheets(SNAPSHOT)['시간배당'][0]).toEqual([
+      '과목코드', '기준시수', '편성시수', '1학기시수',
+    ])
+  })
+
+  it('수동 조정하지 않은 1학기시수는 빈 칸이다', () => {
+    const rows = toSheets(SNAPSHOT)['시간배당']
+    expect(rows[1]).toEqual(['kor', 204, 196, ''])
+    expect(rows[2]).toEqual(['cre', 102, 92, 48])
+  })
+
+  it('비어 있는 스냅샷도 왕복시킨다', () => {
+    const empty: Snapshot = {
+      year: 2026, setting: null, calendar: null, hours: null, textbook: null,
+    }
+    expect(fromSheets(toSheets(empty))).toEqual(empty)
+  })
+
+  it('모르는 시트는 무시한다', () => {
+    const sheets = toSheets(SNAPSHOT)
+    sheets['알수없는시트'] = [['a'], ['b']]
+    expect(fromSheets(sheets)).toEqual(SNAPSHOT)
+  })
+})
+```
+
+- [ ] **Step 2: 테스트 실패 확인**
+
+Run: `npx vitest run tests/lib/backup.test.ts`
+Expected: FAIL — `Failed to resolve import "@/lib/backup"`
+
+- [ ] **Step 3: 최소 구현**
+
+`src/lib/backup.ts`:
+
+```typescript
+import type { DayKind } from '@/core/school-days'
+import type {
+  CalendarData, HoursData, SettingData, TextbookData,
+} from '@/storage/types'
+
+export interface Snapshot {
+  year: number
+  setting: SettingData | null
+  calendar: CalendarData | null
+  hours: HoursData | null
+  textbook: TextbookData | null
+}
+
+export type Sheets = Record<string, unknown[][]>
+
+const S = (v: unknown) => String(v ?? '').trim()
+const N = (v: unknown) => Number(v) || 0
+
+export function toSheets(snap: Snapshot): Sheets {
+  return {
+    설정: [
+      ['항목', '값'],
+      ['학년도', snap.year],
+      ['학교명', snap.setting?.schoolName ?? ''],
+      ['지역', snap.setting?.region ?? ''],
+      ['학년', snap.setting?.grade ?? ''],
+      ['반', snap.setting?.classNo ?? ''],
+      ['담임교사', snap.setting?.teacherName ?? ''],
+    ],
+    학기: [
+      ['학기', '시작일', '종료일'],
+      ...(snap.calendar?.terms ?? []).map((t) => [t.semester, t.startDate, t.endDate]),
+    ],
+    학사일정: [
+      ['날짜', '구분', '명칭'],
+      ...(snap.calendar?.days ?? []).map((d) => [d.date, d.kind, d.label]),
+    ],
+    시간배당: [
+      ['과목코드', '기준시수', '편성시수', '1학기시수'],
+      ...(snap.hours?.rows ?? []).map((r) => [
+        r.subjectCode, r.standardHours, r.plannedHours, r.term1Hours ?? '',
+      ]),
+    ],
+    교과서: [
+      ['과목코드', '출판사'],
+      ...(snap.textbook?.rows ?? []).map((r) => [r.subjectCode, r.publisher]),
+    ],
+  }
+}
+
+export function fromSheets(sheets: Sheets): Snapshot {
+  const body = (name: string) => (sheets[name] ?? []).slice(1)
+
+  const settingMap = new Map(body('설정').map((r) => [S(r[0]), r[1]]))
+  const year = N(settingMap.get('학년도'))
+  const grade = N(settingMap.get('학년'))
+
+  const schoolName = S(settingMap.get('학교명'))
+  const setting: SettingData | null = schoolName
+    ? {
+        schoolName,
+        region: S(settingMap.get('지역')),
+        grade,
+        classNo: N(settingMap.get('반')),
+        teacherName: S(settingMap.get('담임교사')),
+      }
+    : null
+
+  const terms = body('학기').map((r) => ({
+    semester: N(r[0]) as 1 | 2,
+    startDate: S(r[1]),
+    endDate: S(r[2]),
+  }))
+  const days = body('학사일정').map((r) => ({
+    date: S(r[0]),
+    kind: S(r[1]) as DayKind,
+    label: S(r[2]),
+  }))
+  const calendar: CalendarData | null =
+    terms.length > 0 || days.length > 0 ? { terms, days } : null
+
+  const hourRows = body('시간배당').map((r) => ({
+    subjectCode: S(r[0]),
+    standardHours: N(r[1]),
+    plannedHours: N(r[2]),
+    term1Hours: S(r[3]) === '' ? null : N(r[3]),
+  }))
+  const hours: HoursData | null =
+    hourRows.length > 0 ? { grade, rows: hourRows } : null
+
+  const bookRows = body('교과서').map((r) => ({
+    subjectCode: S(r[0]),
+    publisher: S(r[1]),
+  }))
+  const textbook: TextbookData | null =
+    bookRows.length > 0 ? { grade, rows: bookRows } : null
+
+  return { year, setting, calendar, hours, textbook }
+}
+```
+
+- [ ] **Step 4: 테스트 통과 확인**
+
+Run: `npx vitest run tests/lib/backup.test.ts`
+Expected: PASS — 6 passed
+
+- [ ] **Step 5: 백업 화면 작성**
+
+`src/pages/Backup.tsx`:
+
+```tsx
+import { useState } from 'react'
+import * as XLSX from 'xlsx'
+import { useStore } from '@/storage/StoreContext'
+import {
+  paths,
+  type CalendarData, type HoursData, type SettingData, type TextbookData,
+} from '@/storage/types'
+import { toSheets, fromSheets, type Sheets, type Snapshot } from '@/lib/backup'
+import { toWeeklyHours } from '@/core/weekly-hours'
+import { subjectByCode } from '@/core/subjects'
+import { currentSchoolYear } from '@/core/year'
+import { Nav } from '@/components/Nav'
+
+const BTN = 'rounded bg-teal-600 px-5 py-2 text-white hover:bg-teal-700 disabled:opacity-50'
+
+function writeWorkbook(sheets: Sheets, filename: string) {
+  const wb = XLSX.utils.book_new()
+  for (const [name, rows] of Object.entries(sheets)) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name)
+  }
+  XLSX.writeFile(wb, filename)
+}
+
+export function Backup() {
+  const store = useStore()
+  const year = currentSchoolYear()
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function readSnapshot(): Promise<Snapshot> {
+    const [setting, calendar, hours, textbook] = await Promise.all([
+      store.load<SettingData>(paths.setting(year)),
+      store.load<CalendarData>(paths.calendar(year)),
+      store.load<HoursData>(paths.hours(year)),
+      store.load<TextbookData>(paths.textbook(year)),
+    ])
+    return { year, setting, calendar, hours, textbook }
+  }
+
+  async function exportAll() {
+    setBusy(true)
+    try {
+      writeWorkbook(toSheets(await readSnapshot()), `원본 프로그램_${year}_백업.xlsx`)
+      setMessage('내보냈습니다.')
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : '내보내지 못했습니다')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** 전담 시간표 프로그램의 과목설정 시트 형식으로 내보낸다 */
+  async function exportForTimetableApp() {
+    setBusy(true)
+    try {
+      const snap = await readSnapshot()
+      const grade = snap.hours?.grade ?? snap.setting?.grade ?? 0
+      const rows: unknown[][] = [['ID', '학년', '과목명', '주당시수', '구분']]
+      let id = 1
+      for (const r of snap.hours?.rows ?? []) {
+        const weekly = toWeeklyHours(r.plannedHours)
+        if (weekly === 0) continue
+        rows.push([
+          id++, grade,
+          subjectByCode(r.subjectCode)?.name ?? r.subjectCode,
+          weekly, '일반',
+        ])
+      }
+      writeWorkbook({ 과목설정: rows }, `전담프로그램_과목설정_${year}.xlsx`)
+      setMessage('내보냈습니다. 전담 시간표 프로그램의 과목설정에서 불러오세요.')
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : '내보내지 못했습니다')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function importAll(file: File) {
+    setBusy(true)
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' })
+      const sheets: Sheets = {}
+      for (const name of wb.SheetNames) {
+        sheets[name] = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1 })
+      }
+      const snap = fromSheets(sheets)
+
+      if (snap.setting) await store.save(paths.setting(year), snap.setting, '백업 복원: 설정')
+      if (snap.calendar) await store.save(paths.calendar(year), snap.calendar, '백업 복원: 학사일정')
+      if (snap.hours) await store.save(paths.hours(year), snap.hours, '백업 복원: 시간배당')
+      if (snap.textbook) await store.save(paths.textbook(year), snap.textbook, '백업 복원: 교과서')
+
+      setMessage('복원했습니다.')
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : '복원하지 못했습니다')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Nav title="교육과정 관리" />
+      <main className="mx-auto max-w-2xl space-y-6 p-8">
+        <div>
+          <h1 className="mb-1 text-xl font-bold">백업 · 복원</h1>
+          <p className="text-sm text-gray-500">
+            엑셀 파일 하나로 전체를 옮깁니다.
+            {message && <span className="ml-3 text-teal-700">{message}</span>}
+          </p>
+        </div>
+
+        <section className="rounded border border-gray-300 p-4">
+          <h2 className="mb-2 font-semibold">전체 내보내기</h2>
+          <p className="mb-3 text-sm text-gray-600">
+            설정 · 학사일정 · 시간배당 · 교과서를 시트별로 담습니다.
+          </p>
+          <button onClick={exportAll} disabled={busy} className={BTN}>
+            엑셀로 내보내기
+          </button>
+        </section>
+
+        <section className="rounded border border-gray-300 p-4">
+          <h2 className="mb-2 font-semibold">전체 복원</h2>
+          <p className="mb-3 text-sm text-gray-600">
+            내보낸 파일을 올리면 덮어씁니다. 되돌릴 수 없으니 먼저 내보내 두세요.
+          </p>
+          <input
+            type="file"
+            accept=".xlsx,.xls"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) void importAll(f)
+              e.target.value = ''
+            }}
+            className="text-sm"
+          />
+        </section>
+
+        <section className="rounded border border-gray-300 p-4">
+          <h2 className="mb-2 font-semibold">전담 시간표 프로그램으로 넘기기</h2>
+          <p className="mb-3 text-sm text-gray-600">
+            편성시수를 주당시수로 환산해 과목설정 형식으로 내보냅니다
+            (연간시수 ÷ 34주, 반올림).
+          </p>
+          <button onClick={exportForTimetableApp} disabled={busy} className={BTN}>
+            과목설정 엑셀 내보내기
+          </button>
+        </section>
+      </main>
+    </>
+  )
+}
+```
+
+- [ ] **Step 6: 라우트와 네비게이션에 연결**
+
+`src/App.tsx`의 import에 추가:
+
+```tsx
+import { Backup } from '@/pages/Backup'
+```
+
+`<Routes>` 안에 추가:
+
+```tsx
+      <Route path="/backup" element={<Backup />} />
+```
+
+`src/components/Nav.tsx`의 `ITEMS` 마지막에 추가:
+
+```typescript
+  { to: '/backup', label: '백업' },
+```
+
+- [ ] **Step 7: 전체 확인**
+
+Run: `npm test`
+Expected: PASS — 11 test files, 73 passed
+
+Run: `npm run build`
+Expected: 빌드 성공
+
+- [ ] **Step 8: 커밋**
+
+```bash
+git add src/lib/backup.ts src/pages/Backup.tsx src/App.tsx src/components/Nav.tsx tests/lib/backup.test.ts
+git commit -m "feat: 엑셀 전체 백업/복원 + 전담 프로그램 연동 내보내기"
+```
+
+---
+
+## Task 21: 오프라인 단일 HTML 빌드
+
+다른 교사에게 공유할 때 쓴다. 파일 하나를 건네면 더블클릭으로 실행된다.
+GitHub 계정도 인터넷도 필요 없다. 전담 시간표 프로그램이 이미 쓰는 방식이다.
+
+**Files:**
+- Modify: `vite.config.ts`, `package.json`
+
+- [ ] **Step 1: 플러그인 설치**
+
+```bash
+npm install -D vite-plugin-singlefile cross-env
+```
+
+- [ ] **Step 2: Vite 설정 교체**
+
+`vite.config.ts` 전체를 다음으로 교체:
+
+```typescript
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { viteSingleFile } from 'vite-plugin-singlefile'
+import path from 'node:path'
+
+// OFFLINE=1 로 빌드하면 자체 실행 가능한 단일 HTML 파일을 만든다
+const offline = process.env.OFFLINE === '1'
+
+export default defineConfig({
+  plugins: [react(), tailwindcss(), ...(offline ? [viteSingleFile()] : [])],
+  // 오프라인은 file:// 상대경로, Pages는 저장소 이름이 경로에 붙는다
+  base: offline ? './' : process.env.GITHUB_PAGES === 'true' ? '/curriculum-web/' : '/',
+  resolve: {
+    alias: { '@': path.resolve(__dirname, './src') },
+  },
+  build: offline
+    ? {
+        outDir: 'dist-offline',
+        assetsInlineLimit: 100_000_000,
+        chunkSizeWarningLimit: 100_000_000,
+        cssCodeSplit: false,
+        rollupOptions: { output: { inlineDynamicImports: true } },
+      }
+    : undefined,
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+  },
+})
+```
+
+- [ ] **Step 3: 스크립트 추가**
+
+`package.json`의 `scripts`에 추가:
+
+```json
+"build:offline": "cross-env OFFLINE=1 vite build"
+```
+
+- [ ] **Step 4: 라우터 확인**
+
+`src/App.tsx`는 이미 `HashRouter`를 쓰므로 `file://`에서 그대로 동작한다.
+`BrowserRouter`였다면 `/setup`을 `file:///C:/setup`으로 해석해 실패한다.
+
+- [ ] **Step 5: 빌드 및 실행 확인**
+
+Run: `npm run build:offline`
+Expected: `dist-offline/index.html` 파일 하나가 생긴다
+
+`dist-offline/index.html`을 탐색기에서 더블클릭한다.
+Expected: 브라우저가 열리고 연결 화면이 뜬다.
+"이 기기에만 저장하고 시작"을 누르면 설정 화면까지 정상 동작한다.
+
+- [ ] **Step 6: 커밋**
+
+```bash
+git add vite.config.ts package.json package-lock.json
+git commit -m "feat: 오프라인 단일 HTML 빌드 (공유용)"
+```
+
+---
+
 ## 0단계 완료 기준
 
 전부 만족해야 1단계로 넘어간다.
 
-- [ ] `npm test` 전부 통과 (8 files, 55 tests)
+- [ ] `npm test` 전부 통과 (11 files, 73 tests)
 - [ ] `npm run build` 타입 오류 없이 성공
 - [ ] GitHub Pages 주소로 접속되고, 토큰 연결 후 대시보드가 뜬다
 - [ ] 학교·학년반이 저장되고 새로고침 후에도 유지된다
@@ -2894,6 +3718,10 @@ git push
 - [ ] 학기배분 자동계산이 1학기 **546**(창체 47), 창체를 48로 고치면 **547 / 509 / 1056**
 - [ ] 검인정 교과서 선택이 즉시 저장된다
 - [ ] 엑셀 반입으로 학사일정이 들어간다
+- [ ] 6학년 편성시수를 주당시수로 환산하면 `6 3 1 4 3 2 3 2 2 3`, 합계 **29시간**
+- [ ] "이 기기에만 저장하고 시작"으로도 전 화면이 동작한다
+- [ ] 엑셀 전체 내보내기 → 복원으로 데이터가 그대로 돌아온다
+- [ ] `npm run build:offline`의 `dist-offline/index.html`을 더블클릭하면 실행된다
 
 ### 시간배당 검증용 6학년 실제 값
 
@@ -2918,15 +3746,29 @@ git push
 - 엔진 6개 (`expand` / `applyEvents` / `align` / `countHours` / `countAreas` / `fillProgress`)
 - 기본시간표 · 행사 · 연간시간표 · 진도표 · 관련영역 · 주간학습안내 화면
 - HWPX 출력
+- **전담 시간표 엑셀 반입** — 전담 프로그램의 `학급별전담시간표.xlsx`를 읽어
+  기본시간표의 전담 칸을 미리 채운다. 셀 형식은 `과목(교사코드)`.
+  기본시간표 화면이 있어야 붙일 수 있어 1단계로 미룬다.
+- **편성안 비교 (A안·B안·C안)** — 시간배당 화면에 탭으로 여러 안을 두고
+  학년별 담임시수·전담 총시수를 비교한 뒤 적용한 안만 쓴다.
+  전담 프로그램의 `subjectPlans` 구조와 auto-apply 동작을 그대로 따른다.
 - **진도표 / 주간학습안내 출력 양식 캡처가 필요하다** — 설계 확정 전에 받아야 한다
 
-## 나중에 서버로 옮기게 되면
+## 전담 시간표 프로그램과의 접점
 
-다른 교사와 공유하려면 GitHub 방식이 막힌다 (각자 계정과 토큰이 필요하다).
-그때 할 일은 다음뿐이다.
+| 접점 | 방향 | 구현 위치 |
+|---|---|---|
+| 과목설정 (학년·과목·주당시수) | 본 앱 → 전담 프로그램 | Task 20 (완료) |
+| 학급별 전담 시간표 | 전담 프로그램 → 본 앱 | 1단계 |
 
-1. `Store` 인터페이스를 구현하는 `ServerStore`를 새로 만든다
-2. `StoreContext`가 그것을 고르게 한다
-3. 계정 개념을 더한다
+두 프로그램은 합치지 않는다. 전담 프로그램은 이미 동작하고 배포되어 있으며
+테스트도 있다. 쓰는 시점도 다르다 — 전담 시간표는 학년 초 1회, 본 앱은 1년 내내.
 
-`src/core/`와 `src/pages/`는 손대지 않는다. 저장 방식을 모르게 짜 두었기 때문이다.
+## 공유 경로
+
+| 방식 | 대상 | 준비물 |
+|---|---|---|
+| GitHub Pages + 토큰 | 본인 (여러 기기) | GitHub 계정, fine-grained PAT |
+| 오프라인 단일 HTML | 다른 교사 | 없음. 파일 하나 전달 |
+
+서버는 두지 않는다. 공유가 단일 HTML로 해결되므로 만들 이유가 없다.
