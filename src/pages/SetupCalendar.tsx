@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import * as XLSX from 'xlsx'
 import { useStore } from '@/storage/StoreContext'
 import { paths, type CalendarData } from '@/storage/types'
 import { countSchoolDays, type DayKind } from '@/core/school-days'
 import { currentSchoolYear } from '@/core/year'
 import { parseCalendarRows } from '@/lib/excel'
+import { readFirstSheetRows } from '@/lib/workbook'
 import { Nav } from '@/components/Nav'
 
 const KIND_LABEL: Record<DayKind, string> = {
@@ -102,11 +102,7 @@ export function SetupCalendar() {
   async function importFile(file: File) {
     setBusy(true)
     try {
-      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' })
-      const sheet = wb.Sheets[wb.SheetNames[0]]
-      const parsed = parseCalendarRows(
-        XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet),
-      )
+      const parsed = parseCalendarRows(await readFirstSheetRows(file))
 
       if (parsed.length === 0) {
         setMessage('읽을 수 있는 행이 없습니다. 헤더가 날짜 / 구분 / 명칭인지 확인하세요.')

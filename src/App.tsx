@@ -7,6 +7,7 @@ import { SetupCalendar } from '@/pages/SetupCalendar'
 import { SetupHours } from '@/pages/SetupHours'
 import { SetupSplit } from '@/pages/SetupSplit'
 import { SetupTextbook } from '@/pages/SetupTextbook'
+import { Backup } from '@/pages/Backup'
 
 function Routed() {
   const { store } = useStoreCtx()
@@ -20,6 +21,7 @@ function Routed() {
       <Route path="/setup/hours" element={<SetupHours />} />
       <Route path="/setup/split" element={<SetupSplit />} />
       <Route path="/setup/textbook" element={<SetupTextbook />} />
+      <Route path="/backup" element={<Backup />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

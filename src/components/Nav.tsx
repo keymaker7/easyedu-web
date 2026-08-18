@@ -7,6 +7,7 @@ const ITEMS = [
   { to: '/setup/hours', label: '시간배당' },
   { to: '/setup/split', label: '학기배분' },
   { to: '/setup/textbook', label: '교과서' },
+  { to: '/backup', label: '백업' },
 ]
 
 export function Nav({ title }: { title: string }) {
