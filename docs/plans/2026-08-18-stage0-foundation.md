@@ -1,4 +1,4 @@
-# 원본 프로그램 웹 — 0단계(공통 기반) 구현 계획
+# 교육과정 관리 웹 — 0단계(공통 기반) 구현 계획
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -3470,7 +3470,7 @@ export function Backup() {
   async function exportAll() {
     setBusy(true)
     try {
-      writeWorkbook(toSheets(await readSnapshot()), `원본 프로그램_${year}_백업.xlsx`)
+      writeWorkbook(toSheets(await readSnapshot()), `교육과정_${year}_백업.xlsx`)
       setMessage('내보냈습니다.')
     } catch (err) {
       setMessage(err instanceof Error ? err.message : '내보내지 못했습니다')

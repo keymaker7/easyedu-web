@@ -44,7 +44,7 @@ export function Backup() {
 
   const exportAll = () =>
     run(async () => {
-      await downloadWorkbook(toSheets(await readSnapshot()), `원본 프로그램_${year}_백업.xlsx`)
+      await downloadWorkbook(toSheets(await readSnapshot()), `교육과정_${year}_백업.xlsx`)
       return '내보냈습니다.'
     })
 
