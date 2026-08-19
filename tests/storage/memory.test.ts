@@ -12,10 +12,10 @@ describe('MemoryStore', () => {
     const store = new MemoryStore()
     const data: SettingData = {
       schoolName: '한빛초등학교',
-      region: '경기',
+      region: '샘플',
       grade: 6,
       classNo: 7,
-      teacherName: '홍길동',
+      teacherName: '김교사',
     }
     await store.save(paths.setting(2026), data, '설정 저장')
     expect(await store.load<SettingData>(paths.setting(2026))).toEqual(data)
