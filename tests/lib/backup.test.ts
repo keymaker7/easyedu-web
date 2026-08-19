@@ -4,11 +4,11 @@ import { toSheets, fromSheets, type Snapshot } from '@/lib/backup'
 const SNAPSHOT: Snapshot = {
   year: 2026,
   setting: {
-    schoolName: '한빛초등학교',
+    schoolName: '별빛초등학교',
     region: '샘플',
     grade: 6,
     classNo: 7,
-    teacherName: '김교사',
+    teacherName: '김지구',
   },
   calendar: {
     terms: [

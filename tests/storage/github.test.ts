@@ -18,7 +18,7 @@ describe('GitHubStore.load', () => {
   it('파일 내용을 파싱해 돌려준다', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
-        content: encodeContent(JSON.stringify({ schoolName: '한빛초등학교' })),
+        content: encodeContent(JSON.stringify({ schoolName: '별빛초등학교' })),
         sha: 'abc123',
       }),
     )
@@ -26,7 +26,7 @@ describe('GitHubStore.load', () => {
 
     const store = new GitHubStore(CONFIG)
     expect(await store.load('2026/setting.json')).toEqual({
-      schoolName: '한빛초등학교',
+      schoolName: '별빛초등학교',
     })
 
     const [url, init] = fetchMock.mock.calls[0]

@@ -751,7 +751,7 @@ describe('encodeContent / decodeContent', () => {
   })
 
   it('한글을 왕복시킨다', () => {
-    const text = '한빛초등학교 6학년 7반 창의적체험활동'
+    const text = '별빛초등학교 6학년 7반 창의적체험활동'
     expect(decodeContent(encodeContent(text))).toBe(text)
   })
 
@@ -765,9 +765,9 @@ describe('encodeContent / decodeContent', () => {
   })
 
   it('GitHub이 넣는 줄바꿈이 섞여도 읽는다', () => {
-    const encoded = encodeContent('한빛초등학교')
+    const encoded = encodeContent('별빛초등학교')
     const withNewlines = encoded.replace(/(.{4})/g, '$1\n')
-    expect(decodeContent(withNewlines)).toBe('한빛초등학교')
+    expect(decodeContent(withNewlines)).toBe('별빛초등학교')
   })
 
   it('이모지처럼 4바이트 문자도 왕복시킨다', () => {
@@ -918,11 +918,11 @@ describe('MemoryStore', () => {
   it('저장한 것을 되읽는다', async () => {
     const store = new MemoryStore()
     const data: SettingData = {
-      schoolName: '한빛초등학교',
+      schoolName: '별빛초등학교',
       region: '샘플',
       grade: 6,
       classNo: 7,
-      teacherName: '김교사',
+      teacherName: '김지구',
     }
     await store.save(paths.setting(2026), data, '설정 저장')
     expect(await store.load<SettingData>(paths.setting(2026))).toEqual(data)
@@ -1038,7 +1038,7 @@ describe('GitHubStore.load', () => {
   it('파일 내용을 파싱해 돌려준다', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
-        content: encodeContent(JSON.stringify({ schoolName: '한빛초등학교' })),
+        content: encodeContent(JSON.stringify({ schoolName: '별빛초등학교' })),
         sha: 'abc123',
       }),
     )
@@ -1046,7 +1046,7 @@ describe('GitHubStore.load', () => {
 
     const store = new GitHubStore(CONFIG)
     expect(await store.load('2026/setting.json')).toEqual({
-      schoolName: '한빛초등학교',
+      schoolName: '별빛초등학교',
     })
 
     const [url, init] = fetchMock.mock.calls[0]
@@ -3240,11 +3240,11 @@ import { toSheets, fromSheets, type Snapshot } from '@/lib/backup'
 const SNAPSHOT: Snapshot = {
   year: 2026,
   setting: {
-    schoolName: '한빛초등학교',
+    schoolName: '별빛초등학교',
     region: '샘플',
     grade: 6,
     classNo: 7,
-    teacherName: '김교사',
+    teacherName: '김지구',
   },
   calendar: {
     terms: [
