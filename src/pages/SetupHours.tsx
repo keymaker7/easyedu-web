@@ -11,6 +11,15 @@ interface Row extends AllocationRow {
   term1Hours: number | null
 }
 
+/** 셀 테두리. border-separate라 오른쪽·아래만 그린다 */
+const CELL = 'border-r border-b border-gray-400 px-2 py-1 text-center'
+/** 세 자리 시수가 잘리지 않을 최소 너비 */
+const NUM_CELL = 'min-w-[3.25rem]'
+/** 왼쪽 고정 — 가로 스크롤해도 행 이름이 남는다 */
+const LABEL = 'sticky left-0 z-20 whitespace-nowrap text-left'
+/** 오른쪽 고정 — 총계는 항상 보여야 한다 (원본도 오른쪽 끝 노란 칸) */
+const TOTAL = 'sticky right-0 z-20 whitespace-nowrap'
+
 export function SetupHours() {
   const store = useStore()
   const year = currentSchoolYear()
@@ -88,30 +97,32 @@ export function SetupHours() {
           <p className="text-gray-500">불러오는 중…</p>
         ) : (
           <>
-            <div className="overflow-auto border border-gray-400">
-              <table className="w-full border-collapse text-sm">
+            {/*
+              border-collapse 대신 border-separate를 쓰는 이유:
+              collapse 상태에서는 sticky 셀의 테두리가 사라진다.
+              spacing을 0으로 두고 셀마다 오른쪽·아래 테두리만 그린다.
+            */}
+            <div className="overflow-x-auto border-t border-l border-gray-400">
+              <table className="w-full border-separate border-spacing-0 text-sm">
                 <thead>
                   <tr className="bg-blue-100">
-                    <th className="border border-gray-400 px-2 py-1 text-left">구분 - 과목</th>
+                    <th className={`${LABEL} ${CELL} bg-blue-100 text-left`}>구분 - 과목</th>
                     {computed.map((r) => (
-                      <th
-                        key={r.subjectCode}
-                        className="border border-gray-400 px-2 py-1 font-normal"
-                      >
+                      <th key={r.subjectCode} className={`${CELL} ${NUM_CELL} px-1 py-1 font-normal`}>
                         {r.subject}
                       </th>
                     ))}
-                    <th className="border border-gray-400 bg-yellow-100 px-2 py-1">총계</th>
+                    <th className={`${TOTAL} ${CELL} bg-yellow-100`}>총계</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(['standard', 'planned'] as const).map((field) => (
                     <tr key={field}>
-                      <td className="border border-gray-400 bg-blue-50 px-2 py-1">
+                      <td className={`${LABEL} ${CELL} bg-blue-50`}>
                         {field === 'standard' ? '기준시수' : '편성시수'}
                       </td>
                       {rows.map((r) => (
-                        <td key={r.subjectCode} className="border border-gray-400 p-0">
+                        <td key={r.subjectCode} className={`${CELL} ${NUM_CELL} bg-white p-0`}>
                           <input
                             type="number"
                             value={r[field]}
@@ -123,19 +134,18 @@ export function SetupHours() {
                           />
                         </td>
                       ))}
-                      <td className="border border-gray-400 bg-yellow-100 px-2 py-1
-                                     text-center font-bold">
+                      <td className={`${TOTAL} ${CELL} bg-yellow-100 font-bold`}>
                         {field === 'standard' ? total.standard : total.planned}
                       </td>
                     </tr>
                   ))}
 
                   <tr>
-                    <td className="border border-gray-400 bg-blue-50 px-2 py-1">증감시수</td>
+                    <td className={`${LABEL} ${CELL} bg-blue-50`}>증감시수</td>
                     {computed.map((r) => (
                       <td
                         key={r.subjectCode}
-                        className={`border border-gray-400 px-2 py-1 text-center font-semibold ${
+                        className={`${CELL} ${NUM_CELL} bg-white px-1 py-1 text-center font-semibold ${
                           r.diff < 0
                             ? 'text-blue-700'
                             : r.diff > 0
@@ -146,25 +156,22 @@ export function SetupHours() {
                         {r.diff}
                       </td>
                     ))}
-                    <td className="border border-gray-400 bg-yellow-100 px-2 py-1
-                                   text-center font-bold">
+                    <td className={`${TOTAL} ${CELL} bg-yellow-100 font-bold`}>
                       {total.diff}
                     </td>
                   </tr>
 
                   <tr>
-                    <td className="border border-gray-400 bg-blue-50 px-2 py-1">증감비율</td>
+                    <td className={`${LABEL} ${CELL} bg-blue-50`}>증감비율</td>
                     {computed.map((r) => (
                       <td
                         key={r.subjectCode}
-                        className="border border-gray-400 px-2 py-1 text-center text-gray-500"
+                        className={`${CELL} ${NUM_CELL} bg-white px-1 py-1 text-center text-gray-500`}
                       >
                         {r.rate}%
                       </td>
                     ))}
-                    <td className="border border-gray-400 bg-yellow-100 px-2 py-1 text-center">
-                      {total.rate}%
-                    </td>
+                    <td className={`${TOTAL} ${CELL} bg-yellow-100`}>{total.rate}%</td>
                   </tr>
                 </tbody>
               </table>
