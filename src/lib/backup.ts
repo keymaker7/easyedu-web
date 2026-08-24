@@ -1,6 +1,7 @@
 import type { DayKind } from '@/core/school-days'
-import type {
-  CalendarData, HoursData, SettingData, TextbookData,
+import {
+  paths,
+  type CalendarData, type HoursData, type SettingData, type Store, type TextbookData,
 } from '@/storage/types'
 
 export interface Snapshot {
@@ -97,4 +98,44 @@ export function fromSheets(sheets: Sheets): Snapshot {
     bookRows.length > 0 ? { grade, rows: bookRows } : null
 
   return { year, setting, calendar, hours, textbook }
+}
+
+/**
+ * 스냅샷을 저장소에 쓴다. null인 항목은 건드리지 않는다.
+ * 백업 복원과 예시 넣기가 같은 경로를 쓰도록 한곳에 둔다.
+ */
+export async function saveSnapshot(
+  store: Store,
+  snap: Snapshot,
+  note: string,
+): Promise<string[]> {
+  const written: string[] = []
+  const year = snap.year
+
+  if (snap.setting) {
+    await store.save(paths.setting(year), snap.setting, `${note}: 설정`)
+    written.push('설정')
+  }
+  if (snap.calendar) {
+    await store.save(paths.calendar(year), snap.calendar, `${note}: 학사일정`)
+    written.push('학사일정')
+  }
+  if (snap.hours) {
+    await store.save(paths.hours(year), snap.hours, `${note}: 시간배당`)
+    written.push('시간배당')
+  }
+  if (snap.textbook) {
+    await store.save(paths.textbook(year), snap.textbook, `${note}: 교과서`)
+    written.push('교과서')
+  }
+
+  return written
+}
+
+/** 해당 학년도 자료를 전부 비운다 */
+export async function clearYear(store: Store, year: number): Promise<void> {
+  await store.save(paths.setting(year), null, `${year} 자료 삭제`)
+  await store.save(paths.calendar(year), null, `${year} 자료 삭제`)
+  await store.save(paths.hours(year), null, `${year} 자료 삭제`)
+  await store.save(paths.textbook(year), null, `${year} 자료 삭제`)
 }

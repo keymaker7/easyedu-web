@@ -4,6 +4,8 @@ import { useStore } from '@/storage/StoreContext'
 import { paths, type SettingData, type CalendarData } from '@/storage/types'
 import { countSchoolDays } from '@/core/school-days'
 import { currentSchoolYear } from '@/core/year'
+import { saveSnapshot } from '@/lib/backup'
+import { buildSample } from '@/lib/sample'
 import { Nav } from '@/components/Nav'
 
 const MODULES = [
@@ -21,6 +23,22 @@ export function Dashboard() {
   const [calendar, setCalendar] = useState<CalendarData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function loadSample() {
+    setBusy(true)
+    setError('')
+    try {
+      const snap = buildSample()
+      await saveSnapshot(store, snap, '예시 자료')
+      setSetting(snap.setting)
+      setCalendar(snap.calendar)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '예시 자료를 넣지 못했습니다')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -57,12 +75,27 @@ export function Dashboard() {
         )}
 
         {!loading && !error && !setting && (
-          <p className="mb-6 rounded border border-amber-400 bg-amber-50 p-4 text-sm">
-            학교·학년반 설정이 비어 있습니다.{' '}
-            <Link to="/setup" className="font-semibold text-teal-700 underline">
-              먼저 설정하세요.
-            </Link>
-          </p>
+          <div className="mb-6 rounded border border-amber-400 bg-amber-50 p-4">
+            <p className="text-sm">
+              아직 아무 자료도 없습니다.{' '}
+              <Link to="/setup" className="font-semibold text-teal-700 underline">
+                학교·학년반부터 설정하세요.
+              </Link>
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                onClick={loadSample}
+                disabled={busy}
+                className="rounded border border-teal-600 px-4 py-1.5 text-sm
+                           text-teal-700 hover:bg-teal-50 disabled:opacity-50"
+              >
+                {busy ? '넣는 중…' : '예시 자료로 둘러보기'}
+              </button>
+              <span className="text-sm text-gray-600">
+                화면이 어떻게 생겼는지 먼저 보고 싶을 때 쓰세요. 나중에 지울 수 있습니다.
+              </span>
+            </div>
+          </div>
         )}
 
         <section className="mb-8 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">

@@ -4,7 +4,10 @@ import {
   paths,
   type CalendarData, type HoursData, type SettingData, type TextbookData,
 } from '@/storage/types'
-import { toSheets, fromSheets, type Snapshot } from '@/lib/backup'
+import {
+  toSheets, fromSheets, saveSnapshot, clearYear, type Snapshot,
+} from '@/lib/backup'
+import { buildSample } from '@/lib/sample'
 import { downloadWorkbook, readWorkbook } from '@/lib/workbook'
 import { toWeeklyHours } from '@/core/weekly-hours'
 import { subjectByCode } from '@/core/subjects'
@@ -71,24 +74,29 @@ export function Backup() {
 
   const importAll = (file: File) =>
     run(async () => {
-      const snap = fromSheets(await readWorkbook(file))
-
-      if (snap.setting) await store.save(paths.setting(year), snap.setting, '백업 복원: 설정')
-      if (snap.calendar) await store.save(paths.calendar(year), snap.calendar, '백업 복원: 학사일정')
-      if (snap.hours) await store.save(paths.hours(year), snap.hours, '백업 복원: 시간배당')
-      if (snap.textbook) await store.save(paths.textbook(year), snap.textbook, '백업 복원: 교과서')
-
-      const restored = [
-        snap.setting && '설정',
-        snap.calendar && '학사일정',
-        snap.hours && '시간배당',
-        snap.textbook && '교과서',
-      ].filter(Boolean)
-
+      const restored = await saveSnapshot(store, fromSheets(await readWorkbook(file)), '백업 복원')
       return restored.length > 0
         ? `복원했습니다 (${restored.join(' · ')}).`
         : '읽을 수 있는 시트가 없습니다. 내보낸 파일이 맞는지 확인하세요.'
     })
+
+  const loadSample = () =>
+    run(async () => {
+      await saveSnapshot(store, buildSample(), '예시 자료')
+      return '예시 자료를 넣었습니다. 각 화면에서 확인해 보세요.'
+    })
+
+  const clearAll = () => {
+    const ok = window.confirm(
+      `${year}학년도 자료를 전부 지웁니다.\n` +
+        '되돌릴 수 없습니다. 먼저 엑셀로 내보내 두셨나요?',
+    )
+    if (!ok) return
+    void run(async () => {
+      await clearYear(store, year)
+      return '전부 지웠습니다.'
+    })
+  }
 
   return (
     <>
@@ -128,6 +136,28 @@ export function Backup() {
             }}
             className="text-sm"
           />
+        </section>
+
+        <section className="rounded border border-gray-300 p-4">
+          <h2 className="mb-2 font-semibold">예시 자료</h2>
+          <p className="mb-3 text-sm text-gray-600">
+            화면이 어떻게 생겼는지 보려고 매번 손으로 채우지 않아도 됩니다.
+            6학년 한 학급 기준으로 학사일정·시간배당·교과서를 한 번에 넣습니다.
+            <b> 기존 자료는 덮어씁니다.</b>
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button onClick={loadSample} disabled={busy} className={BTN}>
+              예시 자료 넣기
+            </button>
+            <button
+              onClick={clearAll}
+              disabled={busy}
+              className="rounded border border-red-400 px-4 py-2 text-sm text-red-700
+                         hover:bg-red-50 disabled:opacity-50"
+            >
+              {year}학년도 전부 지우기
+            </button>
+          </div>
         </section>
 
         <section className="rounded border border-gray-300 p-4">
